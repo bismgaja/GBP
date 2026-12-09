@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mi cartera</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f3d3e">
+<style>
+:root{--bg:#f3f6f5;--sup:#fff;--tx:#12302f;--tx2:#5b7170;--lin:#d9e3e1;--ac:#0f3d3e;--pos:#0a7d4f;--neg:#b3321f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1a1a;--sup:#14292a;--tx:#e6f0ee;--tx2:#8fa8a5;--lin:#244041;--ac:#7fd1c4;--pos:#5ad19a;--neg:#ff8d7a;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom))}
+header{padding:16px 16px 8px}
+h1{font-size:1.25rem;margin:0}
+.num{font-variant-numeric:tabular-nums}
+.total{padding:8px 16px 16px}.total .v{font-size:2.2rem;font-weight:650;letter-spacing:-.02em}
+.sub{color:var(--tx2);font-size:.9rem}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+ul{list-style:none;margin:0;padding:0}
+li.fila{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid var(--lin);background:var(--sup)}
+li.fila:last-child{border-bottom:1px solid var(--lin)}
+a{color:inherit;text-decoration:none}
+.der{text-align:right}
+.vacio{padding:32px 16px;color:var(--tx2)}
+button{font:inherit;color:var(--bg);background:var(--ac);border:0;border-radius:8px;padding:10px 14px;margin:8px 16px 0}
+button.sec{background:none;color:var(--ac);border:1px solid var(--ac)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--sup);border-top:1px solid var(--lin);padding-bottom:env(safe-area-inset-bottom)}
+nav a{flex:1;text-align:center;padding:14px 0;color:var(--tx2)}
+nav a[aria-current=page]{color:var(--ac);font-weight:650;box-shadow:inset 0 2px var(--ac)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+h2{font-size:1rem;margin:20px 16px 8px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav><a href="#/" id="n-cartera">Cartera</a><a href="#/ajustes" id="n-ajustes">Ajustes</a></nav>
+<script type="module" src="app.js"></script>
+</body>
+</html>
