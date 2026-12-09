@@ -1,5 +1,5 @@
 // Service worker: app shell en caché (offline). Sube VERSION al cambiar archivos.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL = ['./', 'index.html', 'app.js', 'db.js', 'logic.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
