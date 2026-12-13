@@ -1,6 +1,6 @@
 // Importación de operaciones desde el CSV del bróker (funciones puras, sin DOM ni IndexedDB).
 // Columnas: Valor, Símbolo, Tipo (Compra/Venta/Dividendo), Fecha, Num. acciones, Precio(€), Comisiones(€), Beneficios(€), Rentabilidad(%), Importe total(€)
-import { validarOperacion, claveTicker } from './logic.js';
+import { validarOperacion, claveTicker, gastosDeDividendo, ID_OTROS } from './logic.js';
 
 const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const COLS = { valor: 'valor', simbolo: 'simbolo', tipo: 'tipo', fecha: 'fecha', numacciones: 'titulos', precio: 'precio', comisiones: 'comisiones', importetotal: 'total' };
@@ -105,11 +105,11 @@ export function prepararImportacion(texto, activos, ops, divs, opts = {}) {
     if (nuevo) a = { id: sigActivo, ticker: l.simOrig, isin: '', nombre: l.nombre, tipo: 'acción', carteraId: opts.carteraId };
     const aceptar = () => { if (nuevo) { sigActivo++; porClave.set(l.sim, a); res.activosNuevos.push(a); } };
     if (l.tipo === 'dividendo') {
-      const d = { activoId: a.id, fecha: l.fecha, importeBruto: l.bruto, retencion: l.com }, k = kDiv(a.id, d);
+      const d = { activoId: a.id, fecha: l.fecha, importeBruto: l.bruto, retencion: l.com, gastos: gastosDeDividendo({ importeBruto: l.bruto, retencion: l.com }) }, k = kDiv(a.id, d);
       if (cuenta.get(k) > 0) { cuenta.set(k, cuenta.get(k) - 1); res.duplicadas++; continue; }
       aceptar(); res.dividendos.push(d);
     } else {
-      const o = { id: sigOp, activoId: a.id, fecha: l.fecha, tipo: l.tipo, titulos: l.titulos, precio: l.precio, comisiones: l.com }, k = kOp(a.id, o);
+      const o = { id: sigOp, activoId: a.id, fecha: l.fecha, tipo: l.tipo, titulos: l.titulos, precio: l.precio, comisiones: l.com, gastos: l.com > 0 ? [{ conceptoId: ID_OTROS, importe: l.com }] : [] }, k = kOp(a.id, o);
       if (cuenta.get(k) > 0) { cuenta.set(k, cuenta.get(k) - 1); res.duplicadas++; continue; }
       const m = validarOperacion(simuladas.filter(x => x.activoId === a.id), o);
       if (m) { res.errores.push({ linea: l.linea, motivo: `${l.simOrig}: ${m}` }); continue; }

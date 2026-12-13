@@ -57,17 +57,43 @@ export function totales(filas) {
   return t;
 }
 
+/* ---------- Conceptos de gasto ---------- */
+const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+export const ID_BANCO = 5, ID_OTROS = 6, ID_RETENCION = 7;
+export const TIPOS_GASTO = ['compra', 'venta', 'dividendo'];
+export const CONCEPTOS_SERIE = [
+  { id: 1, nombre: 'Corretaje', aplica: ['compra', 'venta'], grupo: 'mercado', archivado: false, orden: 1 },
+  { id: 2, nombre: 'Liquidación', aplica: ['compra', 'venta'], grupo: 'mercado', archivado: false, orden: 2 },
+  { id: 3, nombre: 'Canon de bolsa', aplica: ['compra', 'venta'], grupo: 'mercado', archivado: false, orden: 3 },
+  { id: 4, nombre: 'Tasa financiera', aplica: ['compra', 'venta'], grupo: 'mercado', archivado: false, orden: 4 },
+  { id: 5, nombre: 'Comisión del banco', aplica: ['compra', 'venta', 'dividendo'], grupo: 'banco', archivado: false, orden: 5 },
+  { id: 6, nombre: 'Otros', aplica: ['compra', 'venta', 'dividendo'], grupo: 'mercado', archivado: false, orden: 99, sistema: 'otros' },
+  { id: 7, nombre: 'Retención fiscal', aplica: ['dividendo'], grupo: 'mercado', archivado: false, orden: 0, sistema: 'retencion' }
+];
+export const sumaGastos = g => (g || []).reduce((t, x) => t + x.importe, 0);
+
+/** Migración de datos antiguos: la comisión total pasa a «Otros»; la deducción del dividendo se separa en retención (hasta el 19 % del bruto) y comisión del banco. */
+export const gastosDeOperacion = o => (o.comisiones || 0) > 0 ? [{ conceptoId: ID_OTROS, importe: o.comisiones }] : [];
+export function gastosDeDividendo(d) {
+  const ret = Math.min(d.retencion, r2(d.importeBruto * RETENCION_DEFECTO)), resto = r2(d.retencion - ret), g = [];
+  if (ret > 0) g.push({ conceptoId: ID_RETENCION, importe: ret });
+  if (resto > 0) g.push({ conceptoId: ID_BANCO, importe: resto });
+  return g;
+}
+export const migrarOperacion = o => o.gastos ? o : { ...o, gastos: gastosDeOperacion(o) };
+export const migrarDividendo = d => d.gastos ? d : { ...d, gastos: gastosDeDividendo(d) };
+
 /* ---------- Carteras y copia de seguridad ---------- */
 export const claveTicker = t => String(t ?? '').trim().toUpperCase().replace(/\.MC$/, ''); // SAN y SAN.MC son el mismo valor
 export const FORMATO = 'bolsa-personal';
-export const VERSION_DATOS = 2;
-export const SECCIONES = ['carteras', 'activos', 'operaciones', 'dividendos', 'precios'];
+export const VERSION_DATOS = 3;
+export const SECCIONES = ['carteras', 'conceptos', 'activos', 'operaciones', 'dividendos', 'previstos', 'precios'];
 const TIPOS_ACTIVO = ['acción', 'ETF', 'fondo'];
 const esFecha = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 const esNum = (n, min = 0) => typeof n === 'number' && Number.isFinite(n) && n >= min;
 const idOk = (x, vistos) => Number.isInteger(x.id) && x.id >= 1 && !vistos.has(x.id) && !!vistos.add(x.id);
 
-/** Convierte una copia v1 (sin carteras, cotizaciones por activo) a v2: todo va a la cartera «Mi cartera». */
+/** v1 → v2: sin carteras y con cotizaciones por activo; todo va a la cartera «Mi cartera». */
 export function migrarDatosV1(d) {
   if (![d.activos, d.operaciones, d.dividendos, d.cotizaciones].every(Array.isArray)) return d;
   const precios = new Map();
@@ -80,15 +106,28 @@ export function migrarDatosV1(d) {
   return { formato: FORMATO, version: 2, exportado: d.exportado, carteras: [{ id: 1, nombre: 'Mi cartera', descripcion: '' }],
     activos: d.activos.map(a => ({ ...a, carteraId: 1 })), operaciones: d.operaciones, dividendos: d.dividendos, precios: [...precios.values()] };
 }
+/** v2 → v3: conceptos de gasto de serie, desglose de gastos y calendario de previstos vacío. */
+export function migrarDatosV2(d) {
+  if (!Array.isArray(d.operaciones) || !Array.isArray(d.dividendos)) return d;
+  return { ...d, version: 3, conceptos: CONCEPTOS_SERIE.map(c => ({ ...c, aplica: [...c.aplica] })),
+    operaciones: d.operaciones.map(migrarOperacion), dividendos: d.dividendos.map(migrarDividendo), previstos: [] };
+}
+/** Lleva una copia de cualquier versión conocida a la actual. */
+export function migrarDatos(d) {
+  if (d?.formato !== FORMATO) return d;
+  if (d.version === 1) d = migrarDatosV1(d);
+  if (d?.version === 2) d = migrarDatosV2(d);
+  return d;
+}
 
-/** Valida una copia importada (v2). Devuelve null si es válida o el mensaje del primer problema. */
+/** Valida una copia importada (v3). Devuelve null si es válida o el mensaje del primer problema. */
 export function validarDatos(d) {
   if (!d || typeof d !== 'object') return 'El archivo no es una copia válida.';
   if (d.formato !== FORMATO) return 'El archivo no es una copia de esta aplicación.';
   if (d.version !== VERSION_DATOS) return `Versión de copia no soportada (${d.version}).`;
   for (const s of SECCIONES) if (!Array.isArray(d[s])) return `Falta la sección «${s}».`;
   if (!d.carteras.length) return 'La copia no contiene ninguna cartera.';
-  const idsC = new Set(), nombres = new Set(), idsA = new Set(), pares = new Set(), idsO = new Set(), idsD = new Set(), tickers = new Set();
+  const idsC = new Set(), nombres = new Set(), idsA = new Set(), pares = new Set(), idsO = new Set(), idsD = new Set(), tickers = new Set(), idsK = new Set(), nombresK = new Set(), idsP = new Set();
   for (const c of d.carteras) {
     if (!idOk(c, idsC)) return 'Hay carteras con id no válido o repetido.';
     if (typeof c.nombre !== 'string' || !c.nombre.trim() || (c.descripcion != null && typeof c.descripcion !== 'string')) return `Datos no válidos en la cartera ${c.id}.`;
@@ -96,6 +135,21 @@ export function validarDatos(d) {
     if (nombres.has(n)) return `Nombre de cartera repetido: ${c.nombre}.`;
     nombres.add(n);
   }
+  for (const k of d.conceptos) {
+    if (!idOk(k, idsK)) return 'Hay conceptos de gasto con id no válido o repetido.';
+    const n = typeof k.nombre === 'string' ? k.nombre.trim().toLowerCase() : '';
+    if (!n || nombresK.has(n)) return `Concepto de gasto no válido o repetido: ${k.nombre}.`;
+    nombresK.add(n);
+    if (!Array.isArray(k.aplica) || !k.aplica.length || k.aplica.some(t => !TIPOS_GASTO.includes(t)) || !['mercado', 'banco'].includes(k.grupo) || typeof k.archivado !== 'boolean' || !esNum(k.orden, -1e9)) return `Datos no válidos en el concepto «${k.nombre}».`;
+  }
+  for (const s of ['otros', 'retencion']) if (!d.conceptos.some(k => k.sistema === s)) return `Falta el concepto de sistema «${s}».`;
+  const gastosOk = (g, esperado) => {
+    if (g === undefined) return true;
+    if (!Array.isArray(g)) return false;
+    let t = 0;
+    for (const x of g) { if (!idsK.has(x.conceptoId) || !esNum(x.importe, 1e-12)) return false; t += x.importe; }
+    return Math.abs(t - esperado) <= 0.005;
+  };
   for (const a of d.activos) {
     if (!idOk(a, idsA)) return 'Hay activos con id no válido o repetido.';
     if (!idsC.has(a.carteraId)) return `El activo ${a.id} pertenece a una cartera inexistente.`;
@@ -107,10 +161,16 @@ export function validarDatos(d) {
   for (const o of d.operaciones) {
     if (!idOk(o, idsO) || !idsA.has(o.activoId)) return 'Hay operaciones con id repetido o de un activo inexistente.';
     if (!esFecha(o.fecha) || !['compra', 'venta'].includes(o.tipo) || !esNum(o.titulos, 1e-12) || !esNum(o.precio) || !esNum(o.comisiones ?? 0)) return `Datos no válidos en la operación ${o.id}.`;
+    if (!gastosOk(o.gastos, o.comisiones || 0)) return `El desglose de gastos de la operación ${o.id} no suma sus comisiones.`;
   }
   for (const v of d.dividendos) {
     if (!idOk(v, idsD) || !idsA.has(v.activoId)) return 'Hay dividendos con id repetido o de un activo inexistente.';
     if (!esFecha(v.fecha) || !esNum(v.importeBruto) || !esNum(v.retencion) || v.retencion > v.importeBruto) return `Datos no válidos en el dividendo ${v.id}.`;
+    if (!gastosOk(v.gastos, v.retencion)) return `El desglose del dividendo ${v.id} no suma sus deducciones.`;
+  }
+  for (const p of d.previstos) {
+    if (!idOk(p, idsP) || !idsA.has(p.activoId)) return 'Hay dividendos previstos con id repetido o de un activo inexistente.';
+    if (!esFecha(p.fecha) || !esNum(p.porAccion, 1e-12) || !['pendiente', 'cobrado'].includes(p.estado) || (p.dividendoId != null && !idsD.has(p.dividendoId))) return `Datos no válidos en el dividendo previsto ${p.id}.`;
   }
   for (const p of d.precios) {
     if (typeof p.ticker !== 'string' || !p.ticker || p.ticker !== claveTicker(p.ticker) || tickers.has(p.ticker) || !esNum(p.precio, 1e-12) || Number.isNaN(Date.parse(p.fechaActualizacion))) return 'Hay precios no válidos.';
@@ -125,7 +185,7 @@ export function validarDatos(d) {
 
 const ordenar = x => Array.isArray(x) ? x.map(ordenar)
   : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k => [k, ordenar(x[k])])) : x;
-const CLAVES = { carteras: 'id', activos: 'id', operaciones: 'id', dividendos: 'id', precios: 'ticker' };
+const CLAVES = { carteras: 'id', conceptos: 'id', activos: 'id', operaciones: 'id', dividendos: 'id', previstos: 'id', precios: 'ticker' };
 
 /** Forma canónica de los datos (ignora orden de filas y de claves) para comparar dos copias. */
 export function canonico(d) {
@@ -146,3 +206,11 @@ export function filtrarCatalogo(valores, texto, max = 200) {
   }
   return salida;
 }
+
+/* ---------- Calendario de dividendos ---------- */
+/** Títulos que había en una fecha (operaciones del activo hasta ese día, incluido). */
+export const titulosEn = (ops, fecha) => posicion(ops.filter(o => o.fecha <= fecha)).titulos;
+/** Bruto estimado de un dividendo previsto: dividendo por acción × títulos que se tendrán ese día. */
+export function estimarPrevisto(ops, p) { const t = titulosEn(ops, p.fecha); return { titulos: t, bruto: r2(t * p.porAccion) }; }
+/** Dividendo por acción de un cobro real (bruto / títulos ese día), o null si no había títulos registrados. */
+export function porAccionDe(ops, d) { const t = titulosEn(ops, d.fecha); return t > 0 ? d.importeBruto / t : null; }

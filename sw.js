@@ -1,6 +1,6 @@
 // Service worker: app shell en caché (offline). Sube VERSION al cambiar archivos.
-const VERSION = 'v7';
-const SHELL = ['./', 'index.html', 'app.js', 'db.js', 'logic.js', 'csv.js', 'bme.json', 'manifest.json', 'icon-192.png', 'icon-512.png'];
+const VERSION = 'v9';
+const SHELL = ['./', 'index.html', 'app.js', 'db.js', 'logic.js', 'csv.js', 'xlsx.js', 'exportar.js', 'bme.json', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
