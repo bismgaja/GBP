@@ -14,8 +14,8 @@ const por = (x, y) => y.fecha.localeCompare(x.fecha);
 const DIAS_OBSOLETO = 5;
 const dias = iso => Math.floor((Date.now() - new Date(iso)) / 864e5);
 const fechaES = iso => new Date(iso).toLocaleDateString('es-ES');
-const avisoPrecio = cot => !cot ? '<div class="sub neg">Sin precio</div>'
-  : dias(cot.fechaActualizacion) > DIAS_OBSOLETO ? `<div class="sub neg">Precio del ${fechaES(cot.fechaActualizacion)}: desactualizado</div>` : '';
+const avisoPrecio = cot => !cot ? '<div><span class="p y">Sin precio</span></div>'
+  : dias(cot.fechaActualizacion) > DIAS_OBSOLETO ? `<div><span class="p y">Precio de hace ${dias(cot.fechaActualizacion)} días</span></div>` : '';
 
 /* ---------- Cartera activa ---------- */
 /** Cartera con la que se trabaja: la guardada en este dispositivo o, si no existe, la primera. */
@@ -36,6 +36,11 @@ async function datos(c) {
 const precioDe = (precios, a) => precios.find(p => p.ticker === claveTicker(a.ticker));
 const fechaDia = iso => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };   // las fechas sin hora se formatean a mano: sin desfases de zona horaria
 const eurAcc = n => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const AV = [['#CCFBF1', '#0B5D5A'], ['#E0E7FF', '#3730A3'], ['#FEF3C7', '#8A3A0B'], ['#FFE4E6', '#9F1239'], ['#DDF7EA', '#066B45'], ['#F3E8FF', '#6B21A8']];
+/** Avatar con las iniciales; el color sale del ticker, así cada valor siempre tiene el mismo. */
+const avatar = a => { let h = 0; for (const ch of a.ticker) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const [bg, fg] = AV[h % AV.length]; return `<div class="av" style="background:${bg};color:${fg}" aria-hidden="true">${esc(a.nombre.trim().slice(0, 2).toUpperCase())}</div>`; };
+const COLORES_ALLOC = ['#fff', '#A7F3D0', '#FDE68A', '#C7D2FE', '#FBCFE8', '#ffffff66'];
+const segmentado = (c, v) => `<div class="seg" role="radiogroup" aria-label="${esc(c.label)}">${c.opts.map(([k, t]) => `<label><input type="radio" name="${c.n}" value="${k}"${k == v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
 
 /* ---------- Conceptos de gasto ---------- */
 const AMBITO = { cv: ['compra', 'venta'], c: ['compra'], v: ['venta'], d: ['dividendo'], cvd: ['compra', 'venta', 'dividendo'] };
@@ -45,15 +50,15 @@ const textoGastos = (gastos, ks) => (gastos || []).map(g => `${esc(ks.get(g.conc
 const mapaConceptos = async () => new Map((await db.todos('conceptos')).map(k => [k.id, k]));
 
 /** Campos de gastos del formulario: un importe por concepto activo del tipo en curso (más los ya usados por el registro), total en vivo y «Añadir concepto…». */
-function montarGastos(f, conceptos, { tipoDe, iniciales = [], aplicaNuevo, ph = () => '' }) {
+function montarGastos(f, conceptos, { tipoDe, iniciales = [], aplicaNuevo, ph = () => '', resumen }) {
   const cont = f.querySelector('#gastos'), tot = f.querySelector('#totg');
   const valores = new Map(iniciales.map(g => [g.conceptoId, String(g.importe).replace('.', ',')]));
-  const total = () => { let t = 0; cont.querySelectorAll('input[data-c]').forEach(i => { const n = num(i.value); if (n > 0) t += n; }); tot.textContent = `Total gastos: ${eur(t)}`; };
+  const total = () => { let t = 0; cont.querySelectorAll('input[data-c]').forEach(i => { const n = num(i.value); if (n > 0) t += n; }); tot.textContent = `Total gastos: ${eur(t)}`; if (resumen) { const [l, v] = resumen(t); f.querySelector('#rlbl').textContent = l; f.querySelector('#rval').textContent = v; } };
   const pintar = () => {
     const t = tipoDe();
     const vis = conceptos.filter(c => (!c.archivado && c.aplica.includes(t)) || (valores.get(c.id) ?? '') !== '').sort((x, y) => x.orden - y.orden || x.id - y.id);
     cont.innerHTML = vis.map(c => `<label>${esc(c.nombre)}${c.archivado ? ' (archivado)' : ''} (€)<input data-c="${c.id}" name="g_${c.id}" type="text" inputmode="decimal" placeholder="${esc(ph(c))}" value="${esc(valores.get(c.id) ?? '')}" autocomplete="off"></label>`).join('')
-      + '<button type="button" id="addc" class="sec" style="margin:8px 16px 0">Añadir concepto…</button>';
+      + '<button type="button" id="addc" class="dash">Añadir concepto…</button>';
     cont.querySelectorAll('input[data-c]').forEach(i => { i.oninput = () => { valores.set(+i.dataset.c, i.value); total(); }; });
     cont.querySelector('#addc').onclick = async () => {
       const nombre = (prompt('Nombre del nuevo concepto de gasto') || '').trim();
@@ -65,10 +70,11 @@ function montarGastos(f, conceptos, { tipoDe, iniciales = [], aplicaNuevo, ph = 
     };
     total();
   };
-  if (f.elements.tipo) f.elements.tipo.onchange = pintar;
+  f.addEventListener('change', e => { if (e.target.name === 'tipo') pintar(); });
+  f.addEventListener('input', total);
   pintar();
 }
-const BLOQUE_GASTOS = '<h2>Gastos</h2><div id="gastos"></div><p id="totg" class="sub" style="padding:8px 16px 0"></p>';
+const BLOQUE_GASTOS = '<h2>Gastos</h2><div id="gastos"></div><p id="totg"></p><div class="resumen"><span id="rlbl"></span><b id="rval"></b></div>';
 
 /** Lee los importes de gastos del formulario. Devuelve { gastos, total } o { error }. */
 function leerGastos(v, conceptos) {
@@ -91,7 +97,7 @@ const campo = (c, v) => `<label>${c.label}${c.type === 'select'
 
 function formulario({ titulo, volver, campos, valores = {}, guardar, borrar, trasBorrar, msgBorrar, msgDup, nota, extra = '', despues = '', alMontar }) {
   $app.innerHTML = `<header><a href="${volver}" class="sub">‹ Volver</a><h1>${titulo}</h1></header>
-    <form id="f">${extra}${campos.map(c => campo(c, valores[c.n])).join('')}${despues}${nota ? `<p class="sub" style="padding:0 16px">${nota}</p>` : ''}<p id="err" class="neg" role="alert"></p>
+    <form id="f">${extra}${campos.map(c => c.type === 'seg' ? segmentado(c, valores[c.n]) : campo(c, valores[c.n])).join('')}${despues}${nota ? `<p class="sub" style="padding:0 16px">${nota}</p>` : ''}<p id="err" class="neg" role="alert"></p>
     <button type="submit">Guardar</button>${borrar ? '<button type="button" id="del" class="sec">Borrar</button>' : ''}</form>`;
   const f = document.getElementById('f'), err = document.getElementById('err');
   const intentar = async (fn, destino) => {
@@ -195,11 +201,12 @@ async function formOperacion(activoId, opId) {
   formulario({
     titulo: op ? 'Editar operación' : 'Nueva operación', volver: `#/activo/${aid}`,
     campos: [
+      { n: 'tipo', label: 'Tipo de operación', type: 'seg', opts: [['compra', 'Compra'], ['venta', 'Venta']] },
       { n: 'fecha', label: 'Fecha', type: 'date', req: true },
-      { n: 'tipo', label: 'Tipo', type: 'select', opts: [['compra', 'Compra'], ['venta', 'Venta']] },
       { n: 'titulos', label: 'Títulos', type: 'num', req: true }, { n: 'precio', label: 'Precio por título (€)', type: 'num', req: true }],
     valores: op || { fecha: hoy(), tipo: 'compra' }, despues: BLOQUE_GASTOS,
-    alMontar: f => montarGastos(f, conceptos, { tipoDe: () => f.elements.tipo.value, iniciales: op ? (op.gastos ?? gastosDeOperacion(op)) : [], aplicaNuevo: () => ['compra', 'venta'] }),
+    alMontar: f => montarGastos(f, conceptos, { tipoDe: () => f.elements.tipo.value, iniciales: op ? (op.gastos ?? gastosDeOperacion(op)) : [], aplicaNuevo: () => ['compra', 'venta'],
+      resumen: t => { const base = (num(f.elements.titulos.value) || 0) * (num(f.elements.precio.value) || 0); return f.elements.tipo.value === 'compra' ? ['Coste de la operación', eur(base + t)] : ['Importe neto de la venta', eur(base - t)]; } }),
     guardar: async v => {
       const g = leerGastos(v, conceptos);
       if (g.error) return g.error;
@@ -232,7 +239,7 @@ async function formDividendo(activoId, divId, previstoId) {
     titulo: d ? 'Editar dividendo' : p ? 'Registrar cobro' : 'Nuevo dividendo', volver: p ? '#/calendario' : `#/activo/${aid}`,
     campos: [{ n: 'fecha', label: 'Fecha de cobro', type: 'date', req: true }, { n: 'importeBruto', label: 'Importe bruto (€)', type: 'num', req: true }],
     valores, despues: BLOQUE_GASTOS, nota: nuevo ? 'Si dejas la retención fiscal vacía se aplica el 19 % del bruto. Escribe 0 si no hay retención.' : '',
-    alMontar: f => montarGastos(f, conceptos, { tipoDe: () => 'dividendo', iniciales: d ? (d.gastos ?? gastosDeDividendo(d)) : [], aplicaNuevo: () => ['dividendo'], ph: c => nuevo && c.sistema === 'retencion' ? '19 % del bruto' : '' }),
+    alMontar: f => montarGastos(f, conceptos, { tipoDe: () => 'dividendo', iniciales: d ? (d.gastos ?? gastosDeDividendo(d)) : [], aplicaNuevo: () => ['dividendo'], resumen: t => ['Neto del dividendo', eur((num(f.elements.importeBruto.value) || 0) - t)], ph: c => nuevo && c.sistema === 'retencion' ? '19 % del bruto' : '' }),
     guardar: async v => {
       const bruto = num(v.importeBruto);
       if (!(bruto >= 0)) return 'El importe bruto debe ser un número.';
@@ -333,24 +340,30 @@ const noEncontrado = () => { $app.innerHTML = '<div class="vacio">No encontrado.
 
 async function cartera() {
   const [c, cs] = await Promise.all([activa(), db.todos('carteras')]);
-  const { activos, ops, precios } = await datos(c);
+  const { activos, ops, divs, precios } = await datos(c);
   const todas = activos.map(a => {
     const pos = posicion(ops.filter(o => o.activoId === a.id)), cot = precioDe(precios, a);
     return { a, pos, cot, val: valoracion(pos, cot?.precio) };
   });
   const filas = todas.filter(f => f.pos.titulos > 0), cerradas = todas.filter(f => !f.pos.titulos);
-  const t = totales(filas);
+  const t = totales(filas), anio = String(new Date().getFullYear());
+  const netoAnio = divs.filter(d => d.fecha.startsWith(anio)).reduce((s, d) => s + dividendoNeto(d), 0);
+  const ord = filas.filter(f => f.val.valor > 0).sort((x, y) => y.val.valor - x.val.valor);
+  const partes = [...ord.slice(0, 5).map(f => f.val.valor), ...(ord.length > 5 ? [ord.slice(5).reduce((s, f) => s + f.val.valor, 0)] : [])];
+  const alloc = partes.length ? `<div class="alloc" aria-hidden="true">${partes.map((v, i) => `<i style="flex:${v};background:${COLORES_ALLOC[i]}"></i>`).join('')}</div>` : '';
   $app.innerHTML = `
-    <header><select id="sel" aria-label="Cartera activa">${cs.map(x => `<option value="${x.id}"${x.id === c.id ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>
-      ${c.descripcion ? `<div class="sub">${esc(c.descripcion)}</div>` : ''}<a class="sub" href="#/carteras">Gestionar carteras</a></header>
-    <div class="total"><div class="v num">${eur(t.valor)}</div>
-      <div class="sub num"><span class="${cls(t.pl)}">${eur(t.pl)} ${pct(t.coste ? t.pl / t.coste * 100 : null)}</span> · coste ${eur(t.coste)}${t.sinPrecio ? ` · ${t.sinPrecio} sin cotización` : ''}</div></div>
-    ${filas.length ? `<ul>${filas.map(({ a, pos, val, cot }) => `
-      <li class="fila"><a class="fl" href="#/activo/${a.id}"><div><b>${esc(a.nombre)}</b><div class="sub num">${pos.titulos} tít. · medio ${eur(pos.costeMedio)}</div>${avisoPrecio(cot)}</div>
-      <div class="der num"><b>${eur(val.valor)}</b><div class="sub ${cls(val.pl)}">${eur(val.pl)} ${pct(val.plPct)}</div></div></a></li>`).join('')}</ul>`
+    <header style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div><div class="sub">Cartera activa</div>
+      <select id="sel" aria-label="Cartera activa">${cs.map(x => `<option value="${x.id}"${x.id === c.id ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>
+      ${c.descripcion ? `<div class="sub">${esc(c.descripcion)}</div>` : ''}</div><a class="sub" style="font-weight:800;color:var(--pri);padding-top:2px" href="#/carteras">Gestionar</a></header>
+    <div class="hero"><div class="lbl">Valor de la cartera</div><div class="big">${eur(t.valor)}</div>
+      <span class="p pill">${t.pl >= 0 ? '▲' : '▼'} ${eur(Math.abs(t.pl))}${t.coste ? ` · ${pct(t.pl / t.coste * 100)}` : ''}</span>${alloc}
+      <div class="fila2"><span>Coste ${eur(t.coste)}${t.sinPrecio ? ` · ${t.sinPrecio} sin cotización` : ''}</span><span>Dividendos ${anio} +${eur(netoAnio)}</span></div></div>
+    <div class="acc"><a class="btn" href="#/activo/nuevo">＋ Añadir activo</a><a class="btn sec" href="#/precios">Actualizar precios</a></div>
+    ${filas.length ? `<div style="display:flex;justify-content:space-between;padding:16px 20px 8px"><b style="font-size:1.05rem">Posiciones</b><span class="sub">${filas.length} activos</span></div><ul>${filas.map(({ a, pos, val, cot }) => `
+      <li class="fila"><a class="fl" href="#/activo/${a.id}">${avatar(a)}<div style="flex:1;min-width:0"><b>${esc(a.nombre)}</b><div class="sub">${pos.titulos} tít. · medio ${eur(pos.costeMedio)}</div>${avisoPrecio(cot)}</div>
+      <div class="der"><b>${eur(val.valor)}</b>${val.plPct != null ? `<div><span class="p ${val.pl >= 0 ? 'g' : 'r'}">${pct(val.plPct)}</span></div>` : ''}</div></a></li>`).join('')}</ul>`
       : '<div class="vacio">Esta cartera no tiene posiciones. Añade un activo y registra tu primera compra.</div>'}
-    <div class="acc"><a class="btn" href="#/activo/nuevo">Añadir activo</a><a class="btn sec" href="#/precios">Actualizar precios</a></div>
-    ${cerradas.length ? `<h2>Sin posición</h2><ul>${cerradas.map(({ a, pos }) => `<li class="fila"><a class="fl" href="#/activo/${a.id}"><div><b>${esc(a.nombre)}</b><div class="sub">${esc(a.ticker)}</div></div><div class="der sub num">realizado ${eur(pos.realizado)}</div></a></li>`).join('')}</ul>` : ''}`;
+    ${cerradas.length ? `<h2>Sin posición</h2><ul>${cerradas.map(({ a, pos }) => `<li class="fila"><a class="fl" href="#/activo/${a.id}">${avatar(a)}<div style="flex:1"><b>${esc(a.nombre)}</b><div class="sub">${esc(a.ticker)}</div></div><div class="der sub">realizado ${eur(pos.realizado)}</div></a></li>`).join('')}</ul>` : ''}`;
   document.getElementById('sel').onchange = e => { elegir(Number(e.target.value)); route(); };
 }
 
@@ -361,8 +374,11 @@ async function detalle(id) {
   const p = posicion(ops), val = valoracion(p, cot?.precio);
   $app.innerHTML = `
     <header><a href="#/" class="sub">‹ Cartera</a><h1>${esc(a.nombre)}</h1><div class="sub">${esc(a.ticker)} · ${esc(a.tipo)}</div></header>
-    <div class="total"><div class="sub num">${p.titulos} títulos · coste medio ${eur(p.costeMedio)} · realizado ${eur(p.realizado)}</div>
-      <div class="sub num">Precio ${eur(cot?.precio)} · valor ${eur(val.valor)} · <span class="${cls(val.pl)}">${eur(val.pl)} ${pct(val.plPct)}</span></div>${avisoPrecio(cot)}</div>
+    <div class="hero"><div class="lbl">Valor actual</div><div class="big">${eur(val.valor)}</div>
+      ${val.pl != null ? `<span class="p pill">${val.pl >= 0 ? '▲' : '▼'} ${eur(Math.abs(val.pl))} ${pct(val.plPct)}</span>` : ''}
+      <div class="fila2"><span>${p.titulos} títulos · medio ${eur(p.costeMedio)}</span><span>Precio ${eur(cot?.precio)}</span></div>
+      <div class="fila2"><span>Realizado ${eur(p.realizado)}</span><span></span></div></div>
+    <div style="padding:8px 20px 0">${avisoPrecio(cot)}</div>
     <div class="acc"><a class="btn" href="#/operacion/nueva/${id}">Nueva operación</a><a class="btn" href="#/dividendo/nuevo/${id}">Nuevo dividendo</a><a class="btn sec" href="#/activo/editar/${id}">Editar activo</a></div>
     <h2>Operaciones</h2>
     ${ops.length ? `<ul>${[...ops].sort(por).map(o => `<li class="fila"><a class="fl" href="#/operacion/${o.id}"><div><b>${o.tipo === 'compra' ? 'Compra' : 'Venta'}</b><div class="sub">${o.fecha}</div>${o.gastos?.length ? `<div class="sub">${textoGastos(o.gastos, ks)}</div>` : ''}</div>
@@ -374,6 +390,9 @@ async function detalle(id) {
 
 const ambitoCal = () => { try { return localStorage.getItem('calAmbito') === 'todas' ? 'todas' : 'activa'; } catch { return 'activa'; } };
 const MES = m => { const n = new Date(2000, m - 1, 1).toLocaleDateString('es-ES', { month: 'long' }); return n[0].toUpperCase() + n.slice(1); };
+
+let vistaCal = 'prox';
+const MES3 = m => new Date(2000, m - 1, 1).toLocaleDateString('es-ES', { month: 'short' }).replace('.', '').toUpperCase();
 
 async function calendario() {
   const [cs, act, todosA, ops, divs, prevs] = await Promise.all([db.todos('carteras'), activa(), db.todos('activos'), db.todos('operaciones'), db.todos('dividendos'), db.todos('previstos')]);
@@ -387,8 +406,12 @@ async function calendario() {
   const prox = prevs.filter(p => p.estado === 'pendiente' && A.has(p.activoId)).sort((x, y) => x.fecha.localeCompare(y.fecha))
     .map(p => ({ p, a: A.get(p.activoId), est: estimarPrevisto(opsDe(p.activoId), p), d: Math.round((Date.parse(p.fecha) - Date.parse(hoyISO)) / 864e5) }));
   const previsto12 = prox.filter(x => x.p.fecha >= hoyISO && x.p.fecha <= limiteISO).reduce((t, x) => t + x.est.bruto, 0);
+  const barras = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + i); const k = d.toLocaleDateString('sv-SE').slice(0, 7); return prox.filter(x => x.p.fecha.startsWith(k)).reduce((s, x) => s + x.est.bruto, 0); });
+  const max = Math.max(...barras, 1), primero = barras.findIndex(v => v > 0);
+  const rects = barras.map((v, i) => { const h = Math.max(4, Math.round(v / max * 40)); return `<rect x="${i * 25}" y="${44 - h}" width="18" height="${h}" rx="4" fill="${i === primero ? '#FBBF24' : '#fff'}" fill-opacity="${i === primero ? 1 : 0.45}"/>`; }).join('');
 
   const cobrados = divs.filter(d => A.has(d.activoId)).sort(por);
+  const netoAnio = cobrados.filter(d => d.fecha.startsWith(hoyISO.slice(0, 4))).reduce((s, d) => s + dividendoNeto(d), 0);
   const anios = new Map();
   for (const d of cobrados) {
     const y = d.fecha.slice(0, 4), m = d.fecha.slice(5, 7);
@@ -399,23 +422,27 @@ async function calendario() {
   }
   const fila = d => {
     let pa = null; try { pa = porAccionDe(opsDe(d.activoId), d); } catch {}
-    return `<li class="fila"><a class="fl" href="#/dividendo/${d.id}"><div><b>${quien(A.get(d.activoId))}</b><div class="sub">${fechaDia(d.fecha)}${pa ? ` · ${eurAcc(pa)}/acc` : ''}</div></div>
-      <div class="der num"><b>${eur(dividendoNeto(d))}</b><div class="sub">bruto ${eur(d.importeBruto)} · deducido ${eur(d.retencion)}</div></div></a></li>`;
+    return `<li class="fila"><a class="fl" href="#/dividendo/${d.id}"><div class="tile" style="background:var(--g-bg);color:var(--pos)"><b>${d.fecha.slice(8, 10)}</b><span>${MES3(+d.fecha.slice(5, 7))}</span></div>
+      <div style="flex:1;min-width:0"><b>${quien(A.get(d.activoId))}</b><div class="sub">${pa ? `${eurAcc(pa)}/acc · ` : ''}deducido ${eur(d.retencion)}</div></div>
+      <div class="der"><b>${eur(dividendoNeto(d))}</b><div class="sub">bruto ${eur(d.importeBruto)}</div></div></a></li>`;
   };
+  const tarjeta = ({ p, a, est, d }) => `<li class="fila" style="display:block"><a class="fl" href="#/previsto/${p.id}"><div class="tile${d < 0 ? ' r' : ''}"><b>${p.fecha.slice(8, 10)}</b><span>${MES3(+p.fecha.slice(5, 7))}</span></div>
+      <div style="flex:1;min-width:0"><b>${quien(a)}</b><div class="sub${d < 0 ? ' neg' : ''}">${eurAcc(p.porAccion)}/acc × ${est.titulos} tít. · ${d < 0 ? `vencido hace ${-d} d` : d === 0 ? 'hoy' : `en ${d} d`}</div></div>
+      <div class="der"><b>${est.titulos ? eur(est.bruto) : '—'}</b></div></a><div style="padding:0 14px 12px"><a class="btn" style="margin:0" href="#/previsto/cobro/${p.id}">Registrar cobro</a></div></li>`;
   $app.innerHTML = `<header><h1>Dividendos</h1>
-      <select id="amb" aria-label="Ámbito" style="font-size:1rem;margin-top:4px"><option value="activa">Cartera activa: ${esc(act.nombre)}</option><option value="todas"${todas ? ' selected' : ''}>Todas las carteras</option></select></header>
-    <div class="total"><div class="sub">Previsto próximos 12 meses (bruto)</div><div class="v num">${eur(previsto12)}</div></div>
-    <div class="acc"><a class="btn" href="#/previsto/nuevo">Nuevo dividendo previsto</a></div>
-    <h2>Próximos</h2>
-    ${prox.length ? `<ul>${prox.map(({ p, a, est, d }) => `<li class="fila" style="display:block"><a class="fl" href="#/previsto/${p.id}"><div><b>${quien(a)}</b>
-      <div class="sub ${d < 0 ? 'neg' : ''}">${fechaDia(p.fecha)} · ${d < 0 ? `vencido hace ${-d} d` : d === 0 ? 'hoy' : `en ${d} d`}</div></div>
-      <div class="der num"><b>${est.titulos ? eur(est.bruto) : '—'}</b><div class="sub">${eurAcc(p.porAccion)} × ${est.titulos} tít.</div></div></a>
-      <div style="padding:0 16px 12px"><a class="btn" href="#/previsto/cobro/${p.id}">Registrar cobro</a></div></li>`).join('')}</ul>` : '<div class="vacio">No hay dividendos previstos. Añade uno con «Nuevo dividendo previsto».</div>'}
-    <h2>Cobrados</h2>
-    ${anios.size ? [...anios].sort((x, y) => y[0].localeCompare(x[0])).map(([y, Y]) => `<h2 style="margin-top:20px">${y} · neto ${eur(Y.neto)} <span class="sub">(bruto ${eur(Y.bruto)})</span></h2>
-      ${[...Y.meses].sort((x, z) => z[0].localeCompare(x[0])).map(([m, M]) => `<div class="sub num" style="padding:6px 16px"><b>${MES(+m)}</b> · neto ${eur(M.neto)}</div><ul>${M.filas.map(fila).join('')}</ul>`).join('')}`).join('')
+      <select id="amb" aria-label="Ámbito" style="font-size:.9rem;margin:6px 0 0;width:auto"><option value="activa">Cartera activa: ${esc(act.nombre)}</option><option value="todas"${todas ? ' selected' : ''}>Todas las carteras</option></select></header>
+    <div class="hero ind"><div class="lbl">Previsto próximos 12 meses · bruto</div><div class="big">${eur(previsto12)}</div>
+      <svg class="bars" viewBox="0 0 300 44" aria-hidden="true">${rects}</svg>
+      <div class="fila2"><span>Cobrado ${hoyISO.slice(0, 4)} · neto ${eur(netoAnio)}</span><span>${prox.length} pendientes</span></div></div>
+    <div class="seg"><button type="button" id="v-prox" class="${vistaCal === 'prox' ? 'on' : ''}">Próximos</button><button type="button" id="v-cob" class="${vistaCal === 'cob' ? 'on' : ''}">Cobrados</button></div>
+    ${vistaCal === 'prox' ? `<ul>${prox.map(tarjeta).join('')}</ul>${prox.length ? '' : '<div class="vacio">No hay dividendos previstos. Añade uno con «Nuevo dividendo previsto».</div>'}
+      <div class="acc"><a class="btn sec" href="#/previsto/nuevo">＋ Nuevo dividendo previsto</a></div>`
+    : anios.size ? [...anios].sort((x, y) => y[0].localeCompare(x[0])).map(([y, Y]) => `<h2>${y} · neto ${eur(Y.neto)} <span class="sub">(bruto ${eur(Y.bruto)})</span></h2>
+      ${[...Y.meses].sort((x, z) => z[0].localeCompare(x[0])).map(([m, M]) => `<div class="sub" style="padding:6px 20px"><b>${MES(+m)}</b> · neto ${eur(M.neto)}</div><ul>${M.filas.map(fila).join('')}</ul>`).join('')}`).join('')
       : '<div class="vacio">Aún no hay dividendos cobrados.</div>'}`;
   document.getElementById('amb').onchange = e => { try { localStorage.setItem('calAmbito', e.target.value); } catch {} route(); };
+  document.getElementById('v-prox').onclick = () => { vistaCal = 'prox'; route(); };
+  document.getElementById('v-cob').onclick = () => { vistaCal = 'cob'; route(); };
 }
 
 async function formPrecios() {

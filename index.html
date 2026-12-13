@@ -6,47 +6,88 @@
 <title>Mi cartera</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#0f3d3e">
+<meta name="theme-color" content="#072F3A">
 <style>
-:root{--bg:#f3f6f5;--sup:#fff;--tx:#12302f;--tx2:#5b7170;--lin:#d9e3e1;--ac:#0f3d3e;--pos:#0a7d4f;--neg:#b3321f;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1a1a;--sup:#14292a;--tx:#e6f0ee;--tx2:#8fa8a5;--lin:#244041;--ac:#7fd1c4;--pos:#5ad19a;--neg:#ff8d7a;color-scheme:dark}}
+@font-face{font-family:Manrope;font-weight:500;font-display:swap;src:url(fonts/manrope-500.woff2) format('woff2')}
+@font-face{font-family:Manrope;font-weight:700;font-display:swap;src:url(fonts/manrope-700.woff2) format('woff2')}
+@font-face{font-family:Manrope;font-weight:800;font-display:swap;src:url(fonts/manrope-800.woff2) format('woff2')}
+:root{--bg:#F3F6FA;--card:#fff;--tx:#10243A;--mut:#5B6B80;--line:#E6ECF3;--pri:#0B5D5A;--onpri:#fff;--pos:#066B45;--neg:#B42318;--g-bg:#DDF7EA;--r-bg:#FEE4E2;--y-bg:#FEF0C7;--y-tx:#8A3A0B;--ind:#3730A3;--ind-bg:#E0E7FF;--track:#E3E9F1;--buy:#066B45;--sell:#B42318;--sh:0 1px 2px #10243a14,0 8px 24px #10243a0f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0B1620;--card:#13232F;--tx:#E8EEF5;--mut:#9FB0C3;--line:#223847;--pri:#2DD4BF;--onpri:#06302C;--pos:#4ADE9A;--neg:#FF8A7A;--g-bg:#12392B;--r-bg:#4A1D1A;--y-bg:#42300B;--y-tx:#FCD34D;--ind:#C7D2FE;--ind-bg:#2A2F63;--track:#1B2E3B;--sh:0 1px 2px #0006,0 8px 24px #0004;color-scheme:dark}}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-body{padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom))}
-header{padding:16px 16px 8px}
-h1{font-size:1.25rem;margin:0}
-.num{font-variant-numeric:tabular-nums}
-.total{padding:8px 16px 16px}.total .v{font-size:2.2rem;font-weight:650;letter-spacing:-.02em}
-.sub{color:var(--tx2);font-size:.9rem}
-.pos{color:var(--pos)}.neg{color:var(--neg)}
-ul{list-style:none;margin:0;padding:0}
-li.fila{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid var(--lin);background:var(--sup)}
-li.fila:last-child{border-bottom:1px solid var(--lin)}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:500 15px/1.4 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+body{padding:env(safe-area-inset-top) 0 calc(104px + env(safe-area-inset-bottom))}
+header{padding:20px 20px 4px}
+h1{font-size:1.4rem;font-weight:800;margin:0;letter-spacing:-.01em}
+h2{font-size:1.05rem;font-weight:800;margin:20px 20px 8px}
+b{font-weight:800}
 a{color:inherit;text-decoration:none}
+.sub{color:var(--mut);font-size:.82rem}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+ul{list-style:none;margin:0;padding:0 16px}
+li.fila{background:var(--card);border-radius:20px;box-shadow:var(--sh);margin-bottom:8px;display:flex;justify-content:space-between;gap:12px;padding:0}
+li.fila>a{padding:12px 14px}
+a.fl{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%}
 .der{text-align:right}
-.vacio{padding:32px 16px;color:var(--tx2)}
-button{font:inherit;color:var(--bg);background:var(--ac);border:0;border-radius:8px;padding:10px 14px;margin:8px 16px 0}
-button.sec{background:none;color:var(--ac);border:1px solid var(--ac)}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--sup);border-top:1px solid var(--lin);padding-bottom:env(safe-area-inset-bottom)}
-nav a{flex:1;text-align:center;padding:14px 0;color:var(--tx2)}
-nav a[aria-current=page]{color:var(--ac);font-weight:650;box-shadow:inset 0 2px var(--ac)}
-a:focus-visible,button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-#sel{display:inline-block;width:auto;max-width:100%;font-size:1.15rem;font-weight:650;margin:0 0 4px}
-h2{font-size:1rem;margin:20px 16px 8px}
-label{display:block;padding:8px 16px;color:var(--tx2);font-size:.9rem}
-input,select,textarea{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;padding:10px;border:1px solid var(--lin);border-radius:8px;background:var(--sup);color:var(--tx)}
-.btn{display:inline-block;color:var(--bg);background:var(--ac);border-radius:8px;padding:10px 14px}
-.btn.sec{background:none;color:var(--ac);border:1px solid var(--ac)}
-.acc{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px}
+.vacio{padding:24px 20px;color:var(--mut)}
+.p{display:inline-block;border-radius:99px;padding:3px 10px;font-size:.78rem;font-weight:800}
+.g{background:var(--g-bg);color:var(--pos)}.r{background:var(--r-bg);color:var(--neg)}.y{background:var(--y-bg);color:var(--y-tx)}
+.av{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:800;flex:none}
+.tile{width:48px;text-align:center;border-radius:14px;padding:6px 0;background:var(--y-bg);color:var(--y-tx);flex:none}
+.tile.r{background:var(--r-bg);color:var(--neg)}
+.tile b{display:block;font-size:1.25rem;line-height:1}.tile span{font-size:.7rem;font-weight:800}
+.hero{margin:12px 16px 0;padding:20px;border-radius:28px;color:#fff;background:linear-gradient(135deg,#072F3A,#0D7A71);box-shadow:0 12px 28px #0d7a7145}
+.hero.ind{background:linear-gradient(135deg,#312E81,#4F46E5);box-shadow:0 12px 28px #4f46e545}
+.hero .lbl{font-size:.82rem}
+.hero .big{font-size:2.3rem;font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:2px 0 8px}
+.hero .pill{background:#ffffff2e}
+.hero .fila2{display:flex;justify-content:space-between;gap:8px;font-size:.78rem;margin-top:8px}
+.alloc{display:flex;height:10px;border-radius:99px;overflow:hidden;gap:2px;margin:16px 0 0}
+.alloc i{display:block}
+.bars{width:100%;height:44px;margin-top:10px}
+button,.btn{font:inherit;font-weight:800;font-size:.9rem;color:var(--onpri);background:var(--pri);border:0;border-radius:99px;padding:11px 18px;margin:8px 16px 0;display:inline-block;cursor:pointer}
+.btn.sec,button.sec{background:none;color:var(--pri);box-shadow:inset 0 0 0 1.5px var(--pri)}
+.acc{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 0}
 .acc .btn{margin:0}
-a.fl{display:flex;justify-content:space-between;gap:12px;width:100%}
-li.fila{padding:0}li.fila>a{padding:12px 16px}
-#err{padding:0 16px;margin:8px 0 0;min-height:1.4em}
+form button[type=submit]{display:block;width:calc(100% - 32px);padding:15px;border-radius:16px;font-size:1rem;margin:14px 16px 0}
+form #del{display:block;width:calc(100% - 32px);border-radius:16px;margin:10px 16px 0}
+.seg{display:flex;margin:12px 16px;padding:4px;background:var(--track);border-radius:99px;position:relative}
+.seg>button{flex:1;margin:0;padding:10px;background:none;color:var(--mut);box-shadow:none}
+.seg>button.on{background:var(--card);color:var(--ind);box-shadow:0 1px 3px #10243a22}
+.seg>label{flex:1;padding:0;color:inherit;font-size:inherit}
+.seg>label input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.seg>label span{display:block;text-align:center;padding:10px;border-radius:99px;font-weight:800;color:var(--mut);cursor:pointer}
+.seg input:checked+span{background:var(--card);color:var(--tx);box-shadow:0 1px 3px #10243a22}
+.seg input[value=compra]:checked+span{background:var(--buy);color:#fff}
+.seg input[value=venta]:checked+span{background:var(--sell);color:#fff}
+.seg input:focus-visible+span{outline:2px solid var(--pri);outline-offset:2px}
+label{display:block;padding:8px 16px;color:var(--mut);font-size:.8rem;font-weight:800}
+input,select,textarea{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;font-weight:700;padding:11px 12px;border:1.5px solid transparent;border-radius:12px;background:var(--card);color:var(--tx);box-shadow:var(--sh)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri)}
+#sel{display:inline-block;width:auto;max-width:100%;font-size:1.3rem;font-weight:800;margin:0;padding:0 4px 0 0;background:none;box-shadow:none;border:0}
+#gastos{margin:0 16px;background:var(--card);border-radius:20px;box-shadow:var(--sh);padding:6px 14px}
+#gastos label{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-top:1px solid var(--line);color:var(--tx);font-size:.95rem;font-weight:500}
+#gastos label:first-child{border-top:0}
+#gastos input{width:110px;margin:0;text-align:right;box-shadow:none;background:var(--bg)}
+.dash{display:block;width:100%;margin:8px 0 6px;background:none;color:var(--pri);box-shadow:none;border:1.5px dashed var(--pri);border-radius:12px;padding:10px}
+#totg{margin:8px 20px 0;font-weight:800;color:var(--ind)}
+.resumen{display:flex;justify-content:space-between;align-items:center;padding:12px 24px 0;color:var(--mut);font-weight:800;font-size:.85rem}
+.resumen b{color:var(--tx);font-size:1.15rem}
+#err{padding:0 20px;margin:8px 0 0;min-height:1.4em}
+nav{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));height:66px;display:flex;background:var(--card);border-radius:24px;box-shadow:0 8px 28px #10243a2e}
+nav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.7rem;font-weight:800;color:var(--mut)}
+nav a[aria-current=page]{color:var(--pri)}
+nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+a:focus-visible,button:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 </style>
 </head>
 <body>
 <main id="app"></main>
-<nav><a href="#/" id="n-cartera">Cartera</a><a href="#/precios" id="n-precios">Precios</a><a href="#/calendario" id="n-calendario">Dividendos</a><a href="#/ajustes" id="n-ajustes">Ajustes</a></nav>
+<nav>
+<a href="#/" id="n-cartera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9v9z"/></svg>Cartera</a>
+<a href="#/precios" id="n-precios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1"/></svg>Precios</a>
+<a href="#/calendario" id="n-calendario"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Dividendos</a>
+<a href="#/ajustes" id="n-ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>Ajustes</a>
+</nav>
 <script type="module" src="app.js"></script>
 </body>
 </html>
